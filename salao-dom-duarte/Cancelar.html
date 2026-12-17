@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 16px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+           font-size: 16px; line-height: 1.5; color: #111827; background: #f3f4f6; }
+    .card { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .topo { font-size: 13px; color: #6b7280; margin: 0 0 8px; }
+    h1 { font-size: 20px; margin: 0 0 16px; color: #1e3a5f; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 16px; }
+    dt { color: #6b7280; }
+    dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .aviso { border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; }
+    .aviso.ok { background: #f0fdf4; border: 1px solid #86efac; }
+    .aviso.alerta { background: #fef2f2; border: 2px solid #b91c1c; color: #7f1d1d; }
+    .aviso.alerta strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    button { width: 100%; padding: 14px; font-size: 17px; font-weight: 700; border: 0; border-radius: 8px;
+             color: #fff; background: #b91c1c; cursor: pointer; }
+    button[disabled] { opacity: .6; cursor: wait; }
+    .voltar { display: block; text-align: center; margin-top: 12px; color: #6b7280; font-size: 14px; }
+    .msg { margin-top: 16px; padding: 12px; border-radius: 8px; }
+    .msg.ok { background: #dcfce7; color: #14532d; }
+    .msg.erro { background: #fee2e2; color: #7f1d1d; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <p class="topo">Condomínio Dom Duarte — Salão de Festas</p>
+  <? if (!valido) { ?>
+    <h1>Link inválido</h1>
+    <p>Este link não é válido ou foi alterado. Use o botão do e-mail que você recebeu.</p>
+  <? } else if (!reserva) { ?>
+    <h1>Reserva não encontrada</h1>
+    <p>Esta reserva não existe mais (talvez já tenha sido cancelada).</p>
+  <? } else if (situacao === 'encerrado') { ?>
+    <h1>Não é possível cancelar</h1>
+    <p>O evento de <b><?= dataExtenso ?></b> já começou ou já aconteceu.</p>
+    <p>Dúvidas: <?= emailAdmin ?> ou <?= telefoneAdmin ?>.</p>
+  <? } else { ?>
+    <h1>Cancelar minha reserva</h1>
+    <dl>
+      <dt>Protocolo</dt><dd><?= reserva.protocolo ?></dd>
+      <dt>Data</dt><dd><?= dataExtenso ?></dd>
+      <dt>Morador</dt><dd><?= reserva.nome ?></dd>
+      <dt>Apto / Bloco</dt><dd><?= reserva.unidade ?></dd>
+      <dt>Situação</dt><dd><?= situacao === 'pre' ? 'Pré-reserva (aguardando pagamento)' : 'Confirmada (paga)' ?></dd>
+    </dl>
+
+    <? if (situacao === 'pre') { ?>
+      <div class="aviso ok">Como sua reserva ainda não foi paga, você pode cancelar sem custo. Se já fez o PIX, avise a administração.</div>
+    <? } else if (situacao === 'com-reembolso') { ?>
+      <div class="aviso ok">Faltam <b>48 horas ou mais</b> para o evento: ao cancelar, a administração vai providenciar a <b>devolução de <?= moeda(reserva.valor) ?></b>.</div>
+    <? } else { ?>
+      <div class="aviso alerta">
+        <strong>⚠️ Atenção: não haverá reembolso</strong>
+        Faltam menos de 48 horas para o evento. Pelo regulamento (item 10), o valor pago de <?= moeda(reserva.valor) ?> não é devolvido, salvo motivo de força maior devidamente comprovado junto à administração (<?= emailAdmin ?> ou <?= telefoneAdmin ?>).
+      </div>
+    <? } ?>
+
+    <p>Ao cancelar, a data fica livre para outros moradores. Esta ação não pode ser desfeita.</p>
+    <button id="btn"><?= situacao === 'sem-reembolso' ? 'Cancelar mesmo sem reembolso' : 'Sim, cancelar minha reserva' ?></button>
+    <span class="voltar">Se não quer cancelar, basta fechar esta página.</span>
+    <div id="msg"></div>
+    <script>
+      var btn = document.getElementById('btn');
+      var msg = document.getElementById('msg');
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        btn.textContent = 'Aguarde...';
+        google.script.run
+          .withSuccessHandler(function (texto) {
+            btn.style.display = 'none';
+            document.querySelector('.voltar').style.display = 'none';
+            msg.className = 'msg ok';
+            msg.textContent = texto;
+          })
+          .withFailureHandler(function (err) {
+            btn.disabled = false;
+            btn.textContent = 'Tentar novamente';
+            msg.className = 'msg erro';
+            msg.textContent = (err && err.message) || 'Não foi possível concluir.';
+          })
+          .cancelarPeloMorador(<?= id ?>, <?= sig ?>);
+      });
+    </script>
+  <? } ?>
+  </div>
+</body>
+</html>
