@@ -276,4 +276,70 @@ teste('Bloqueio de 12, 19, 24, 25 e 31/12: datas ficam ocupadas e não duplica',
   assert.strictEqual((log2.match(/^JÁ ESTAVA BLOQUEADA/gm) || []).length, 5);
 });
 
+teste('Morador cancela pré-reserva: data liberada, e-mails ao morador e à administração', () => {
+  const r = g('solicitarReserva')({ ...base, data: '2027-01-15' });
+  const ev = eventos.find((e) => e.getTag('protocolo') === r.protocolo);
+  const emailMorador = emails[emails.length - 2].htmlBody;
+  assert.ok(emailMorador.includes('Cancelar minha reserva'));
+  assert.ok(emailMorador.includes('acao=cancelar-morador'));
+  emails.length = 0; whats.length = 0;
+  const msg = g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar-morador', ev.id));
+  assert.match(msg, /Pré-reserva cancelada/);
+  assert.strictEqual(g('dataLivre_')('2027-01-15'), true);
+  assert.match(emails[0].subject, /cancelada a seu pedido/);
+  assert.match(emails[1].subject, /CANCELADA PELO MORADOR/);
+  assert.strictEqual(whats.length, 0, 'pré-reserva não avisa a portaria');
+  assert.match(g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar-morador', ev.id)), /já estava cancelada/);
+});
+
+function reservaConfirmada(data) {
+  const r = g('solicitarReserva')({ ...base, data });
+  const ev = eventos.find((e) => e.getTag('protocolo') === r.protocolo);
+  g('executarAcaoAdmin')('confirmar', ev.id, g('assinar_')('confirmar', ev.id));
+  emails.length = 0; whats.length = 0;
+  return ev;
+}
+
+teste('Morador cancela reserva paga com 48h ou mais: administração avisada para devolver', () => {
+  const ev = reservaConfirmada('2027-01-16'); // evento às 08h de 16/01
+  agoraFixo = new Date('2027-01-14T08:00:00-03:00'); // exatamente 48h antes
+  assert.strictEqual(g('situacaoCancelamento_')(ev, g('reservaDoEvento_')(ev)).tipo, 'com-reembolso');
+  const msg = g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar-morador', ev.id));
+  assert.match(msg, /devolução/);
+  assert.match(emails[1].htmlBody, /Providenciar a devolução de R\$ 162,10/);
+  assert.strictEqual(whats.length, 1);
+  assert.match(whats[0], /CANCELADA pelo morador/);
+  agoraFixo = new Date('2026-10-26T15:00:00-03:00');
+});
+
+teste('Morador cancela reserva paga com menos de 48h: cancela, sem reembolso', () => {
+  const ev = reservaConfirmada('2027-01-22');
+  agoraFixo = new Date('2027-01-20T08:01:00-03:00'); // 47h59 antes
+  const msg = g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar-morador', ev.id));
+  assert.match(msg, /não há reembolso/);
+  assert.strictEqual(g('dataLivre_')('2027-01-22'), true);
+  assert.match(emails[0].htmlBody, /não há reembolso/);
+  assert.match(emails[1].htmlBody, /Sem reembolso/);
+  agoraFixo = new Date('2026-10-26T15:00:00-03:00');
+});
+
+teste('Morador não cancela depois que o evento começou', () => {
+  const ev = reservaConfirmada('2027-01-23');
+  agoraFixo = new Date('2027-01-23T09:00:00-03:00');
+  assert.throws(() => g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar-morador', ev.id)), /já começou/);
+  assert.strictEqual(g('dataLivre_')('2027-01-23'), false);
+  agoraFixo = new Date('2026-10-26T15:00:00-03:00');
+});
+
+teste('Link do morador não serve para confirmar, e link da administração não serve para o morador', () => {
+  const r = g('solicitarReserva')({ ...base, data: '2027-01-29' });
+  const ev = eventos.find((e) => e.getTag('protocolo') === r.protocolo);
+  const sigMorador = g('assinar_')('cancelar-morador', ev.id);
+  assert.throws(() => g('executarAcaoAdmin')('confirmar', ev.id, sigMorador), /Link inválido/);
+  assert.throws(() => g('executarAcaoAdmin')('cancelar-morador', ev.id, sigMorador), /Ação desconhecida/);
+  assert.throws(() => g('cancelarPeloMorador')(ev.id, g('assinar_')('cancelar', ev.id)), /Link inválido/);
+  assert.throws(() => g('cancelarPeloMorador')(ev.id, 'falso'), /Link inválido/);
+  assert.strictEqual(ev.cor, '5', 'reserva continua como pré-reserva');
+});
+
 console.log(`\n${n} testes passaram.`);

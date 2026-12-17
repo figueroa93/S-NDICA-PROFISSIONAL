@@ -40,6 +40,23 @@ Tudo funciona na conta **domduartecondominio@gmail.com**. Entre sempre com ela.
 
 ---
 
+## Cancelamento feito pelo próprio morador
+
+Os e-mails do morador (pré-reserva e "Reserva confirmada") têm o botão **Cancelar minha reserva**. Ele abre uma página com os dados e pede um segundo clique. A data é liberada na hora, e a administração recebe o e-mail **[CANCELADA PELO MORADOR]**. Se a reserva já estava paga, a portaria também é avisada.
+
+Regra do reembolso (regulamento, item 10), contando a partir das 08h do dia do evento:
+
+| Situação | O que acontece |
+|---|---|
+| Pré-reserva (ainda não paga) | Cancela sem custo. |
+| Paga, faltando **48h ou mais** | Cancela. O e-mail da administração diz **"Providenciar a devolução"**: faça o PIX de volta ao morador. |
+| Paga, faltando **menos de 48h** | Cancela, e a página avisa em destaque que **não há reembolso**, salvo força maior comprovada. |
+| Evento já começou | Não é possível cancelar pelo link. |
+
+A devolução do dinheiro é sempre feita pela administração. O sistema só avisa.
+
+---
+
 ## Como bloquear uma data
 
 Basta **criar qualquer evento** na Agenda Google da conta domduartecondominio@gmail.com naquele dia. Por exemplo: "Manutenção do salão", "Dedetização", "Assembleia".

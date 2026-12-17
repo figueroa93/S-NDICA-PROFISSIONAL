@@ -63,6 +63,7 @@ const STATUS = { PRE: 'PRE-RESERVA', CONFIRMADA: 'CONFIRMADA' };
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.acao === 'cancelar-morador') return paginaCancelamentoMorador_(p);
   if (p.acao) return paginaAdmin_(p);
 
   return HtmlService.createTemplateFromFile('Index')
@@ -174,6 +175,49 @@ function executarAcaoAdmin(acao, id, assinatura) {
   }
 
   throw new Error('Ação desconhecida.');
+}
+
+/** Cancelamento feito pelo próprio morador, a partir do botão no e-mail dele. */
+function cancelarPeloMorador(id, assinatura) {
+  if (!assinaturaValida_('cancelar-morador', id, assinatura)) throw new Error('Link inválido.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('O sistema está ocupado. Tente novamente em alguns segundos.');
+  try {
+    const evento = buscarEvento_(id);
+    if (!evento) return 'Esta reserva já estava cancelada.';
+    const reserva = reservaDoEvento_(evento);
+    const sit = situacaoCancelamento_(evento, reserva);
+    if (sit.tipo === 'encerrado') throw new Error('O evento já começou ou já aconteceu; não é mais possível cancelar por aqui.');
+
+    evento.deleteEvent();
+    enviarEmailCancelamentoMorador_(reserva, sit);
+    enviarEmailAdminCancelamentoMorador_(reserva, sit);
+    if (reserva.status === STATUS.CONFIRMADA) {
+      avisarPortaria_('❌ *Reserva do salão CANCELADA pelo morador*\n' + dataPorExtenso_(reserva.data) + ' — ' +
+        reserva.unidade + '\nA data está livre.');
+    }
+    if (sit.tipo === 'com-reembolso') {
+      return 'Reserva cancelada e data liberada. A administração vai providenciar a devolução do valor pago.';
+    }
+    if (sit.tipo === 'sem-reembolso') {
+      return 'Reserva cancelada e data liberada. Como faltavam menos de 48 horas, não há reembolso, ' +
+        'salvo motivo de força maior comprovado junto à administração.';
+    }
+    return 'Pré-reserva cancelada e data liberada. Se você já fez o PIX, avise a administração.';
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Regulamento, item 10: cancelamento com no mínimo 48 horas de antecedência
+ * (contadas a partir das 08h do dia do evento); depois disso, sem reembolso.
+ */
+function situacaoCancelamento_(evento, reserva) {
+  const horas = (evento.getStartTime().getTime() - Date.now()) / 36e5;
+  if (horas <= 0) return { tipo: 'encerrado', horas: horas };
+  if (reserva.status !== STATUS.CONFIRMADA) return { tipo: 'pre', horas: horas };
+  return { tipo: horas >= 48 ? 'com-reembolso' : 'sem-reembolso', horas: horas };
 }
 
 /* =========================================================
@@ -511,6 +555,16 @@ function urlApp_() {
   return CONFIG.URL_APP || ScriptApp.getService().getUrl();
 }
 
+function botaoCancelarMorador_(r) {
+  if (!r.eventoId) return '';
+  return '<p style="margin:24px 0 4px">Não vai mais usar o salão? Cancele para liberar a data:</p>' +
+    '<p style="margin:0"><a href="' + linkAdmin_('cancelar-morador', r.eventoId) + '" style="display:inline-block;' +
+    'padding:10px 18px;border:2px solid #b91c1c;color:#b91c1c;text-decoration:none;border-radius:6px;font-weight:bold">' +
+    'Cancelar minha reserva</a></p>' +
+    '<p style="margin:4px 0 0;color:#6b7280;font-size:13px">Reserva paga: cancelamento com no mínimo 48 horas de antecedência ' +
+    'para ter reembolso (regulamento, item 10).</p>';
+}
+
 function linkAdmin_(acao, id) {
   return urlApp_() +
     '?acao=' + encodeURIComponent(acao) +
@@ -523,6 +577,30 @@ function linkAdmin_(acao, id) {
  * mostra os dados e pede um clique final. Assim, programas antivírus que
  * "visitam" os links do e-mail não confirmam nem cancelam reservas por engano.
  */
+function paginaCancelamentoMorador_(p) {
+  const t = HtmlService.createTemplateFromFile('Cancelar');
+  t.id = p.id || '';
+  t.sig = p.sig || '';
+  t.valido = assinaturaValida_('cancelar-morador', p.id, p.sig);
+  t.reserva = null;
+  t.situacao = '';
+  t.dataExtenso = '';
+  if (t.valido) {
+    const ev = buscarEvento_(p.id);
+    if (ev) {
+      t.reserva = reservaDoEvento_(ev);
+      t.situacao = situacaoCancelamento_(ev, t.reserva).tipo;
+      t.dataExtenso = dataPorExtenso_(t.reserva.data);
+    }
+  }
+  t.moeda = moeda_;
+  t.emailAdmin = CONFIG.EMAIL_ADMIN;
+  t.telefoneAdmin = CONFIG.TELEFONE_ADMIN;
+  return t.evaluate()
+    .setTitle('Cancelar reserva — Salão de Festas')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
 function paginaAdmin_(p) {
   const t = HtmlService.createTemplateFromFile('Admin');
   t.acao = p.acao;
@@ -641,6 +719,7 @@ function enviarEmailMorador_(r) {
     '<p><b>Depois de pagar, envie o comprovante</b> para ' + CONFIG.EMAIL_ADMIN +
     ' ou para o telefone ' + CONFIG.TELEFONE_ADMIN + ', informando o protocolo <b>' + r.protocolo + '</b>.</p>' +
     lembretes_(r.data) +
+    botaoCancelarMorador_(r) +
     rodape_();
 
   MailApp.sendEmail({
@@ -681,6 +760,7 @@ function enviarEmailConfirmacao_(r) {
     '<p style="font-size:18px"><b>Sua reserva está confirmada.</b> Recebemos o seu pagamento.</p>' +
     quadroReserva_(r) +
     lembretes_(r.data) +
+    botaoCancelarMorador_(r) +
     rodape_();
   MailApp.sendEmail({
     to: r.email,
@@ -706,6 +786,48 @@ function enviarEmailCancelamento_(r) {
     htmlBody: moldura_(corpo),
     name: CONFIG.CONDOMINIO,
     replyTo: CONFIG.EMAIL_ADMIN,
+  });
+}
+
+function enviarEmailCancelamentoMorador_(r, sit) {
+  if (!r.email) return;
+  const reembolso = {
+    'pre': 'Como era uma pré-reserva, não há nada a pagar. Se você já fez o PIX, avise a administração para receber a devolução.',
+    'com-reembolso': 'Como o cancelamento foi feito com pelo menos 48 horas de antecedência, a administração vai providenciar a devolução do valor pago.',
+    'sem-reembolso': 'Como faltavam menos de 48 horas para o evento, <b>não há reembolso</b> (regulamento, item 10), salvo motivo de força maior devidamente comprovado junto à administração.',
+  }[sit.tipo] || '';
+  const corpo =
+    '<p>Olá, ' + esc_(r.nome) + '.</p>' +
+    '<p>Sua reserva do Salão de Festas para <b>' + esc_(dataPorExtenso_(r.data)) + '</b> (protocolo ' + esc_(r.protocolo) +
+    ') foi <b>cancelada a seu pedido</b>, e a data foi liberada.</p>' +
+    '<p>' + reembolso + '</p>' +
+    '<p>Dúvidas: ' + CONFIG.EMAIL_ADMIN + ' ou ' + CONFIG.TELEFONE_ADMIN + '.</p>' +
+    rodape_();
+  MailApp.sendEmail({
+    to: r.email,
+    subject: 'Reserva cancelada a seu pedido — Salão de Festas — ' + dataCurta_(r.data),
+    htmlBody: moldura_(corpo),
+    name: CONFIG.CONDOMINIO,
+    replyTo: CONFIG.EMAIL_ADMIN,
+  });
+}
+
+function enviarEmailAdminCancelamentoMorador_(r, sit) {
+  const acao = {
+    'pre': 'Era pré-reserva (sem pagamento confirmado). Se o morador chegou a pagar, devolva o valor.',
+    'com-reembolso': '<b>Providenciar a devolução de ' + moeda_(r.valor) + '</b>: cancelado com 48 horas ou mais de antecedência.',
+    'sem-reembolso': '<b>Sem reembolso</b>: cancelado com menos de 48 horas de antecedência (regulamento, item 10), salvo força maior comprovada.',
+  }[sit.tipo] || '';
+  const corpo =
+    '<p>O morador <b>cancelou</b> a reserva pelo link do e-mail. A data já foi liberada na agenda.</p>' +
+    quadroReserva_(r) +
+    '<p>Situação anterior: <b>' + (r.status === STATUS.CONFIRMADA ? 'confirmada (paga)' : 'pré-reserva') + '</b>.<br>' + acao + '</p>';
+  MailApp.sendEmail({
+    to: CONFIG.EMAIL_ADMIN,
+    subject: '[CANCELADA PELO MORADOR] Salão ' + dataCurta_(r.data) + ' — ' + r.unidade + ' — ' + r.protocolo,
+    htmlBody: moldura_(corpo),
+    name: 'Reservas do Salão',
+    replyTo: r.email || CONFIG.EMAIL_ADMIN,
   });
 }
 
