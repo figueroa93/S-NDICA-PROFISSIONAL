@@ -6,13 +6,16 @@ Manual do síndico. Não é preciso saber programação.
 
 | O quê | Onde |
 |---|---|
-| **Link para os moradores** | https://script.google.com/macros/s/AKfycbxa4KGiitIVf-iGLpx0Ix2qKeIcLLsn45UVx-A_lbZ0onYjwlq12_zuhbNb58pPwspe/exec |
-| QR Code para o mural | arquivo `qrcode-do-link.png` (nesta pasta) |
+| **Link para os moradores** | **https://gestaofacilfigueroa.com.br/salao** (leva ao app) |
+| Link direto do app (reserva) | https://script.google.com/macros/s/AKfycbxa4KGiitIVf-iGLpx0Ix2qKeIcLLsn45UVx-A_lbZ0onYjwlq12_zuhbNb58pPwspe/exec |
+| QR Code para o mural | arquivo `qrcode-do-link.png` (nesta pasta), aponta para gestaofacilfigueroa.com.br/salao |
 | Editor do sistema | https://script.google.com/d/1zEDdzEEyPrOuDgyVVT90GzowqGRnM90zxyBjoNRnsAN8vgobrnv_UKfz/edit |
 | Agenda das reservas | https://calendar.google.com (conta domduartecondominio@gmail.com) |
 | PDF do regulamento (anexado aos e-mails) | Google Drive da conta, arquivo "Regulamento do Salão de Festas - Dom Duarte" |
 
 Tudo funciona na conta **domduartecondominio@gmail.com**. Entre sempre com ela.
+
+O endereço curto é a página `salao/index.html` do site gestaofacilfigueroa.com.br, que só redireciona para o app. Como o link do app nunca muda (sempre atualizamos a mesma implantação), essa página não precisa de manutenção.
 
 ---
 
